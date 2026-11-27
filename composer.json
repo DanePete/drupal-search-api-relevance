@@ -29,7 +29,8 @@
         "drupal/search_api": "^1.43"
     },
     "require-dev": {
-        "drupal/ai": "^1.5"
+        "drupal/ai": "^1.5",
+        "drupal/search_api_solr": "^4.4"
     },
     "suggest": {
         "drupal/ai": "Required by the search_api_relevance_ai submodule, which drafts synonym proposals for zero-result queries.",

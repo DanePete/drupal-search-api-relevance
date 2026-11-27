@@ -318,7 +318,7 @@ final class FormsAtSpeedTest extends WebDriverTestBase {
     $triggers->setValue('desk');
     $page->fillField('rule[boosts]', 'not a boost line');
     $page->pressButton('Save');
-    $this->assertText('Write each boost as an item ID');
+    $this->assertText('Write each boost as an item, a vertical bar');
     $this->reset();
     $this->assertSame([], Proposal::loadMultiple());
 
