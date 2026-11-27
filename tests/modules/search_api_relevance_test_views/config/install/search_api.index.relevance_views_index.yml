@@ -1,0 +1,62 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - search_api.server.relevance_views_server
+  module:
+    - node
+    - search_api_relevance
+id: relevance_views_index
+name: 'Relevance content index'
+description: 'Published content titles.'
+read_only: false
+field_settings:
+  title:
+    label: Title
+    datasource_id: 'entity:node'
+    property_path: title
+    type: text
+    boost: 5.0
+  status:
+    label: Published
+    datasource_id: 'entity:node'
+    property_path: status
+    type: boolean
+    indexed_locked: true
+    type_locked: true
+datasource_settings:
+  'entity:node':
+    bundles:
+      default: true
+      selected: {  }
+    languages:
+      default: true
+      selected: {  }
+processor_settings:
+  entity_status: {  }
+  ignorecase:
+    all_fields: true
+    fields:
+      - title
+    weights:
+      preprocess_index: -20
+      preprocess_query: -20
+  search_api_relevance_rules:
+    weights:
+      preprocess_query: -45
+      postprocess_query: -50
+    rerank_window: 50
+    max_pins: 10
+  search_api_relevance_synonyms:
+    weights:
+      preprocess_query: -50
+    max_expansions: 20
+    query_form: auto
+tracker_settings:
+  default:
+    indexing_order: fifo
+options:
+  cron_limit: 50
+  index_directly: true
+  track_changes_in_references: false
+server: relevance_views_server

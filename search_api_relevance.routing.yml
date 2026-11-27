@@ -1,0 +1,127 @@
+search_api_relevance.settings:
+  path: '/admin/config/search/search-api-relevance'
+  defaults:
+    _form: '\Drupal\search_api_relevance\Form\SettingsForm'
+    _title: 'Search relevance'
+  requirements:
+    _permission: 'administer search api relevance'
+
+search_api_relevance.purge:
+  path: '/admin/config/search/search-api-relevance/purge'
+  defaults:
+    _form: '\Drupal\search_api_relevance\Form\PurgeLogForm'
+    _title: 'Delete logged searches'
+  requirements:
+    _permission: 'administer search api relevance'
+
+search_api_relevance.report.top:
+  path: '/admin/reports/search-api-relevance'
+  defaults:
+    _controller: '\Drupal\search_api_relevance\Controller\ReportController::topQueries'
+    _title: 'Search relevance'
+  requirements:
+    _permission: 'view search api relevance reports'
+
+search_api_relevance.report.zero:
+  path: '/admin/reports/search-api-relevance/zero-results'
+  defaults:
+    _controller: '\Drupal\search_api_relevance\Controller\ReportController::zeroResults'
+    _title: 'Zero-result searches'
+  requirements:
+    _permission: 'view search api relevance reports'
+
+search_api_relevance.report.clicks:
+  path: '/admin/reports/search-api-relevance/click-through'
+  defaults:
+    _controller: '\Drupal\search_api_relevance\Controller\ReportController::clickThrough'
+    _title: 'Search click-through'
+  requirements:
+    _permission: 'view search api relevance reports'
+
+search_api_relevance.report.trends:
+  path: '/admin/reports/search-api-relevance/trends'
+  defaults:
+    _controller: '\Drupal\search_api_relevance\Controller\ReportController::trends'
+    _title: 'Search trends'
+  requirements:
+    _permission: 'view search api relevance reports'
+
+search_api_relevance.item_autocomplete:
+  path: '/admin/config/search/search-api-relevance/item-autocomplete/{search_api_index}'
+  defaults:
+    _controller: '\Drupal\search_api_relevance\Controller\ItemAutocompleteController::autocomplete'
+  options:
+    parameters:
+      search_api_index:
+        type: entity:search_api_index
+  requirements:
+    _permission: 'propose search api relevance changes+administer search api relevance'
+
+search_api_relevance.click:
+  path: '/search-api-relevance/click'
+  defaults:
+    _controller: '\Drupal\search_api_relevance\Controller\ClickController::record'
+  methods: [POST]
+  requirements:
+    # Public on purpose: anonymous visitors' result clicks are the signal.
+    # The controller rejects it while tracking is off, caps request size,
+    # rate-limits per client with core flood control, refuses cross-site
+    # posts and only counts clicks for searches the log has seen.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+entity.search_api_relevance_proposal.collection:
+  path: '/admin/config/search/search-api-relevance/proposals'
+  defaults:
+    _entity_list: 'search_api_relevance_proposal'
+    _title: 'Relevance proposals'
+  requirements:
+    _permission: 'propose search api relevance changes+administer search api relevance'
+
+entity.search_api_relevance_proposal.add_form:
+  path: '/admin/config/search/search-api-relevance/proposals/add'
+  defaults:
+    _entity_form: 'search_api_relevance_proposal.add'
+    _title: 'Propose a relevance change'
+  requirements:
+    _entity_create_access: 'search_api_relevance_proposal'
+
+entity.search_api_relevance_proposal.canonical:
+  path: '/admin/config/search/search-api-relevance/proposals/{search_api_relevance_proposal}'
+  defaults:
+    _form: '\Drupal\search_api_relevance\Form\ProposalReviewForm'
+    _title: 'Review proposal'
+  options:
+    parameters:
+      search_api_relevance_proposal:
+        type: entity:search_api_relevance_proposal
+  requirements:
+    _entity_access: 'search_api_relevance_proposal.view'
+    search_api_relevance_proposal: '\d+'
+
+entity.search_api_relevance_proposal.edit_form:
+  path: '/admin/config/search/search-api-relevance/proposals/{search_api_relevance_proposal}/edit'
+  defaults:
+    _entity_form: 'search_api_relevance_proposal.edit'
+    _title: 'Edit proposal'
+  options:
+    parameters:
+      search_api_relevance_proposal:
+        type: entity:search_api_relevance_proposal
+  requirements:
+    _entity_access: 'search_api_relevance_proposal.update'
+    search_api_relevance_proposal: '\d+'
+
+entity.search_api_relevance_proposal.delete_form:
+  path: '/admin/config/search/search-api-relevance/proposals/{search_api_relevance_proposal}/delete'
+  defaults:
+    _entity_form: 'search_api_relevance_proposal.delete'
+    _title: 'Delete proposal'
+  options:
+    parameters:
+      search_api_relevance_proposal:
+        type: entity:search_api_relevance_proposal
+  requirements:
+    _entity_access: 'search_api_relevance_proposal.delete'
+    search_api_relevance_proposal: '\d+'

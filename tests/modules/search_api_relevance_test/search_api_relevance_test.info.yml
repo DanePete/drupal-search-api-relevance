@@ -1,0 +1,9 @@
+name: 'Search API Relevance test'
+type: module
+description: 'A database server and a test-entity index for testing Search API Relevance.'
+package: Testing
+hidden: true
+dependencies:
+  - drupal:entity_test
+  - search_api:search_api_db
+  - search_api_relevance:search_api_relevance

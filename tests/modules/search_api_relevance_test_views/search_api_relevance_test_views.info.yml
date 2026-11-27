@@ -1,0 +1,10 @@
+name: 'Search API Relevance test views'
+type: module
+description: 'A node index and a search page for testing Search API Relevance in the browser.'
+package: Testing
+hidden: true
+dependencies:
+  - drupal:node
+  - drupal:views
+  - search_api:search_api_db
+  - search_api_relevance:search_api_relevance

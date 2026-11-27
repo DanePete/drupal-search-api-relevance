@@ -1,0 +1,5 @@
+name: 'Search API Relevance test compatibility'
+type: module
+description: 'Lets the browser tests install Search API Database on Drupal 12, which Search API 1.43 does not declare yet.'
+package: Testing
+hidden: true

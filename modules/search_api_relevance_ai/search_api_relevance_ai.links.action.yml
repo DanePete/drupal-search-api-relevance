@@ -1,0 +1,6 @@
+search_api_relevance_ai.propose:
+  route_name: search_api_relevance_ai.propose
+  title: 'Draft proposals with AI'
+  appears_on:
+    - entity.search_api_relevance_proposal.collection
+    - search_api_relevance.report.zero

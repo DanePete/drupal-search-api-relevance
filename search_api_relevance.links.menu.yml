@@ -1,0 +1,12 @@
+search_api_relevance.settings:
+  title: 'Search relevance'
+  description: 'Search analytics, synonyms and ranking rules for Search API indexes.'
+  route_name: search_api_relevance.settings
+  parent: system.admin_config_search
+  weight: 10
+
+search_api_relevance.report.top:
+  title: 'Search relevance'
+  description: 'Top queries, zero-result searches, click-through and trends.'
+  route_name: search_api_relevance.report.top
+  parent: system.admin_reports

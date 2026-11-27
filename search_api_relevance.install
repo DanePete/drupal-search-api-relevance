@@ -1,0 +1,177 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for Search API Relevance.
+ *
+ * Schema and uninstall hooks stay procedural: core 11.4 still invokes them
+ * from the .install file only.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_schema().
+ *
+ * @phpstan-return array<string, array<string, mixed>>
+ */
+function search_api_relevance_schema(): array {
+  $schema['search_api_relevance_log'] = [
+    'description' => 'Executed Search API searches: redacted, normalized keys and counts, with no user, session or client identifiers.',
+    'fields' => [
+      'lid' => [
+        'type' => 'serial',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'description' => 'Primary key.',
+      ],
+      'index_id' => [
+        'type' => 'varchar_ascii',
+        'length' => 50,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'The search index ID.',
+      ],
+      'search_id' => [
+        'type' => 'varchar_ascii',
+        'length' => 128,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'The Search API search ID, such as a Views display.',
+      ],
+      'search_keys' => [
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+        'default' => '',
+        // Keys are already normalized; a case- and accent-insensitive
+        // collation (MySQL's default) would merge "cafe" and "café" into one
+        // row in reports, one click match and one dedup key, where SQLite
+        // and PostgreSQL keep them apart.
+        'binary' => TRUE,
+        'description' => 'The redacted, normalized search keys.',
+      ],
+      'parse_mode' => [
+        'type' => 'varchar_ascii',
+        'length' => 50,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'The parse mode plugin used.',
+      ],
+      'langcode' => [
+        'type' => 'varchar_ascii',
+        'length' => 12,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'The content language of the page the search ran on.',
+      ],
+      'result_count' => [
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'The number of results reported.',
+      ],
+      'zero_results' => [
+        'type' => 'int',
+        'size' => 'tiny',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => '1 when the search found nothing.',
+      ],
+      'page' => [
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'The zero-based results page.',
+      ],
+      'sample_rate' => [
+        'type' => 'int',
+        'size' => 'tiny',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 100,
+        'description' => 'The sampling percentage in force; reports divide by it to estimate totals.',
+      ],
+      'created' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'The Unix timestamp of the search.',
+      ],
+    ],
+    'primary key' => ['lid'],
+    'indexes' => [
+      'created' => ['created'],
+      'index_created' => ['index_id', 'created'],
+      'index_keys' => ['index_id', ['search_keys', 191]],
+    ],
+  ];
+
+  $schema['search_api_relevance_click'] = [
+    'description' => 'Clicks on search results, aggregated by query, with no user, session or client identifiers.',
+    'fields' => [
+      'cid' => [
+        'type' => 'serial',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'description' => 'Primary key.',
+      ],
+      'index_id' => [
+        'type' => 'varchar_ascii',
+        'length' => 50,
+        'not null' => TRUE,
+        'default' => '',
+        'description' => 'The search index ID.',
+      ],
+      'search_keys' => [
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+        'default' => '',
+        // Keys are already normalized; a case- and accent-insensitive
+        // collation (MySQL's default) would merge "cafe" and "café" into one
+        // row in reports, one click match and one dedup key, where SQLite
+        // and PostgreSQL keep them apart.
+        'binary' => TRUE,
+        'description' => 'The redacted, normalized search keys.',
+      ],
+      'position' => [
+        'type' => 'int',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'The 1-based position of the clicked result, 0 when unknown.',
+      ],
+      'created' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+        'description' => 'The Unix timestamp of the click.',
+      ],
+    ],
+    'primary key' => ['cid'],
+    'indexes' => [
+      'created' => ['created'],
+      'index_keys' => ['index_id', ['search_keys', 191]],
+    ],
+  ];
+
+  return $schema;
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function search_api_relevance_uninstall(): void {
+  // Core drops the tables, the proposal entity and the module's config;
+  // compiled synonym and rule maps live in cache.default under these tags.
+  \Drupal::state()->delete('search_api_relevance.purge');
+  \Drupal::state()->delete('search_api_relevance.scrub_cursor');
+  \Drupal::service('cache_tags.invalidator')->invalidateTags([
+    'config:search_api_relevance_synonym_set_list',
+    'config:search_api_relevance_rule_list',
+  ]);
+}

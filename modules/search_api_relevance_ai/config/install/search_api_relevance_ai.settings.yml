@@ -1,0 +1,11 @@
+provider: ''
+max_candidates: 5
+min_searches: 2
+days: 30
+retry_days: 14
+max_match_share: 25
+cron:
+  enabled: false
+  limit: 3
+  daily_limit: 100
+instructions: ''

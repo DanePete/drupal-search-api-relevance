@@ -1,0 +1,5 @@
+search_api_relevance_ai.settings:
+  title: 'AI'
+  route_name: search_api_relevance_ai.settings
+  base_route: search_api_relevance.settings
+  weight: 40

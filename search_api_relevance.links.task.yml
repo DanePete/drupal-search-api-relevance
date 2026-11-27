@@ -1,0 +1,65 @@
+search_api_relevance.settings:
+  title: 'Settings'
+  route_name: search_api_relevance.settings
+  base_route: search_api_relevance.settings
+  weight: 0
+
+entity.search_api_relevance_synonym_set.collection:
+  title: 'Synonyms'
+  route_name: entity.search_api_relevance_synonym_set.collection
+  base_route: search_api_relevance.settings
+  weight: 10
+
+entity.search_api_relevance_rule.collection:
+  title: 'Ranking rules'
+  route_name: entity.search_api_relevance_rule.collection
+  base_route: search_api_relevance.settings
+  weight: 20
+
+entity.search_api_relevance_proposal.collection:
+  title: 'Proposals'
+  route_name: entity.search_api_relevance_proposal.collection
+  base_route: search_api_relevance.settings
+  weight: 30
+
+search_api_relevance.report.top:
+  title: 'Top queries'
+  route_name: search_api_relevance.report.top
+  base_route: search_api_relevance.report.top
+  weight: 0
+
+search_api_relevance.report.zero:
+  title: 'Zero results'
+  route_name: search_api_relevance.report.zero
+  base_route: search_api_relevance.report.top
+  weight: 10
+
+search_api_relevance.report.clicks:
+  title: 'Click-through'
+  route_name: search_api_relevance.report.clicks
+  base_route: search_api_relevance.report.top
+  weight: 20
+
+search_api_relevance.report.trends:
+  title: 'Trends'
+  route_name: search_api_relevance.report.trends
+  base_route: search_api_relevance.report.top
+  weight: 30
+
+entity.search_api_relevance_proposal.canonical:
+  title: 'Review'
+  route_name: entity.search_api_relevance_proposal.canonical
+  base_route: entity.search_api_relevance_proposal.canonical
+  weight: 0
+
+entity.search_api_relevance_proposal.edit_form:
+  title: 'Edit'
+  route_name: entity.search_api_relevance_proposal.edit_form
+  base_route: entity.search_api_relevance_proposal.canonical
+  weight: 10
+
+entity.search_api_relevance_proposal.delete_form:
+  title: 'Delete'
+  route_name: entity.search_api_relevance_proposal.delete_form
+  base_route: entity.search_api_relevance_proposal.canonical
+  weight: 20

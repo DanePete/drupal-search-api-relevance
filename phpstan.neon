@@ -1,0 +1,23 @@
+includes:
+  # Excludes the AI submodule only where drupal/ai is not installed.
+  - phpstan-optional.php
+
+parameters:
+  level: 6
+  fileExtensions:
+    - php
+    - module
+    - inc
+    - install
+    - theme
+    - profile
+  paths:
+    - .
+  excludePaths:
+    analyseAndScan:
+      - vendor (?)
+      - node_modules (?)
+  reportUnmatchedIgnoredErrors: false
+  ignoreErrors:
+    # new static() is a best practice in Drupal, so we cannot fix that.
+    - "#^Unsafe usage of new static#"

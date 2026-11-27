@@ -1,0 +1,36 @@
+################
+# GitLab CI for drupal.org projects.
+#
+# Uses the drupal.org templates; see
+# https://git.drupalcode.org/project/gitlab_templates/
+################
+include:
+  - project: $_GITLAB_TEMPLATES_REPO
+    ref: $_GITLAB_TEMPLATES_REF
+    file:
+      - '/includes/include.drupalci.main.yml'
+      - '/includes/include.drupalci.variables.yml'
+      - '/includes/include.drupalci.workflows.yml'
+
+variables:
+  # Test the next major, the previous minor and the highest supported PHP.
+  OPT_IN_TEST_NEXT_MAJOR: '1'
+  OPT_IN_TEST_PREVIOUS_MINOR: '1'
+  OPT_IN_TEST_MAX_PHP: '1'
+  # drupal/ai (require-dev, for the AI submodule's tests) and its
+  # ai_ckeditor dependency do not declare Drupal 12 support yet; let the
+  # next-major job install them anyway. Where they are missing, the AI tests
+  # skip and PHPStan leaves the submodule out (phpstan-optional.php).
+  _LENIENT_ALLOW_LIST: 'ai,ai_ckeditor'
+
+# Run the PHPUnit suites on every database driver Drupal supports, not only
+# the default MySQL: the reports use aggregate SQL through the database API.
+phpunit:
+  parallel:
+    matrix:
+      - _TARGET_DB_TYPE: 'mysql'
+        _TARGET_DB_VERSION: '8'
+      - _TARGET_DB_TYPE: 'pgsql'
+        _TARGET_DB_VERSION: '16'
+      - _TARGET_DB_TYPE: 'sqlite'
+        _TARGET_DB_VERSION: '3'

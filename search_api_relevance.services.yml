@@ -1,0 +1,36 @@
+parameters:
+  search_api_relevance.skip_procedural_hook_scan: true
+
+services:
+  _defaults:
+    autoconfigure: true
+    autowire: true
+
+  logger.channel.search_api_relevance:
+    parent: logger.channel_base
+    arguments: ['search_api_relevance']
+
+  Drupal\search_api_relevance\Text\KeysNormalizer: ~
+  Drupal\search_api_relevance\Language\QueryLanguageResolver: ~
+  Drupal\search_api_relevance\Text\Redactor: ~
+  Drupal\search_api_relevance\Text\LogKeysPreparer: ~
+  Drupal\search_api_relevance\Logging\Sampler: ~
+  Drupal\search_api_relevance\Logging\LogStorage: ~
+  Drupal\search_api_relevance\Logging\QueryLogBuffer:
+    tags:
+      - { name: needs_destruction }
+  Drupal\search_api_relevance\EventSubscriber\QueryLogSubscriber: ~
+  Drupal\search_api_relevance\EventSubscriber\PinEligibilitySubscriber: ~
+  Drupal\search_api_relevance\Synonym\SynonymRepository:
+    tags:
+      - { name: cache_tags_invalidator }
+  Drupal\search_api_relevance\Rules\RuleRepository:
+    tags:
+      - { name: cache_tags_invalidator }
+  Drupal\search_api_relevance\Report\ReportRepository: ~
+  Drupal\search_api_relevance\Replay\ReplayRunner: ~
+  Drupal\search_api_relevance\Tuning\TuningValidator: ~
+  Drupal\search_api_relevance\Proposal\ProposalManager: ~
+  Drupal\search_api_relevance\Proposal\ReplayScrubber: ~
+  Drupal\search_api_relevance\Logging\LogPurger: ~
+  Drupal\search_api_relevance\Logging\LogPolicy: ~

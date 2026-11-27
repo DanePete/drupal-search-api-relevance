@@ -1,0 +1,12 @@
+view search api relevance reports:
+  title: 'View search relevance reports'
+  description: 'See what visitors searched for. Stored searches are redacted and carry no user or client identifiers, but free text can still contain personal details.'
+  restrict access: true
+propose search api relevance changes:
+  title: 'Propose and replay relevance changes'
+  description: 'Create synonym and ranking rule proposals and replay them against the live index. Replays run real searches, bounded in number and time.'
+  restrict access: true
+administer search api relevance:
+  title: 'Administer search relevance'
+  description: 'Change settings, edit live synonyms and ranking rules, approve or reject proposals, and delete logged searches.'
+  restrict access: true

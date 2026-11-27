@@ -1,0 +1,38 @@
+{
+    "name": "drupal/search_api_relevance",
+    "type": "drupal-module",
+    "description": "Privacy-safe Search API query analytics, zero-result triage, query-time synonyms, pins and boosts, and a replay-before-approval tuning loop with optional AI proposals.",
+    "keywords": [
+        "Drupal",
+        "search",
+        "search api",
+        "relevance",
+        "synonyms",
+        "analytics"
+    ],
+    "homepage": "https://www.drupal.org/project/search_api_relevance",
+    "license": "GPL-2.0-or-later",
+    "authors": [
+        {
+            "name": "Dane Petersen",
+            "homepage": "https://www.drupal.org/u/deadnorth",
+            "role": "Maintainer"
+        }
+    ],
+    "support": {
+        "issues": "https://www.drupal.org/project/issues/search_api_relevance",
+        "source": "https://git.drupalcode.org/project/search_api_relevance"
+    },
+    "require": {
+        "php": ">=8.3",
+        "drupal/core": "^11.3 || ^12",
+        "drupal/search_api": "^1.43"
+    },
+    "require-dev": {
+        "drupal/ai": "^1.5"
+    },
+    "suggest": {
+        "drupal/ai": "Required by the search_api_relevance_ai submodule, which drafts synonym proposals for zero-result queries.",
+        "drupal/search_api_solr": "Synonyms, pins and boosts are tested on Search API Solr as well as the database backend."
+    }
+}

@@ -1,0 +1,9 @@
+name: 'Search API Relevance AI'
+type: module
+description: 'Drafts synonym proposals for zero-result searches with any AI chat provider. Every draft is checked against the index and waits for a person to replay and approve it.'
+package: Search
+core_version_requirement: ^11.3 || ^12
+configure: search_api_relevance_ai.settings
+dependencies:
+  - ai:ai
+  - search_api_relevance:search_api_relevance

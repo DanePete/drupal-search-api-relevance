@@ -1,0 +1,28 @@
+{#
+/**
+ * @file
+ * Default theme implementation for a row of summary figures.
+ *
+ * Used at the top of the reports and on the proposal review page.
+ *
+ * Available variables:
+ * - title: An optional heading for the figures, shown to screen readers only.
+ * - stats: A list of figures, each with:
+ *   - label: What the figure counts.
+ *   - value: The figure, already formatted for the site's locale.
+ * - attributes: HTML attributes for the description list.
+ *
+ * @ingroup themeable
+ */
+#}
+{% if title %}
+  <h2 class="visually-hidden">{{ title }}</h2>
+{% endif %}
+<dl{{ attributes.addClass('search-api-relevance-stats') }}>
+  {% for stat in stats %}
+    <div class="search-api-relevance-stats__item">
+      <dt class="search-api-relevance-stats__label">{{ stat.label }}</dt>
+      <dd class="search-api-relevance-stats__value">{{ stat.value }}</dd>
+    </div>
+  {% endfor %}
+</dl>

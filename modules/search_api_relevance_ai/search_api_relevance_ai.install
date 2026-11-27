@@ -1,0 +1,21 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for Search API Relevance AI.
+ *
+ * Uninstall stays procedural: core 11.4 invokes it from the .install file.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_uninstall().
+ */
+function search_api_relevance_ai_uninstall(): void {
+  // Core does not delete queue items of an uninstalled module.
+  \Drupal::queue('search_api_relevance_ai_propose')->deleteQueue();
+  // The remembered attempts (hashes only) and the day's request count.
+  \Drupal::service('keyvalue.expirable')->get('search_api_relevance_ai.attempts')->deleteAll();
+  \Drupal::state()->delete('search_api_relevance_ai.cron_calls');
+}

@@ -1,0 +1,13 @@
+click_tracking:
+  version: 1.x
+  js:
+    js/click-tracking.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+
+admin:
+  version: 1.x
+  css:
+    component:
+      css/admin.css: {}

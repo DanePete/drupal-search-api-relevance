@@ -1,0 +1,8 @@
+name: 'Search API Relevance'
+type: module
+description: 'Privacy-safe search analytics, query-time synonyms, pins, boosts and hidden results, with a replay-before-approval tuning loop.'
+package: Search
+core_version_requirement: ^11.3 || ^12
+configure: search_api_relevance.settings
+dependencies:
+  - search_api:search_api

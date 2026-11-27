@@ -1,0 +1,66 @@
+search_api_relevance_ai.settings:
+  type: config_object
+  label: 'Search API Relevance AI settings'
+  mapping:
+    provider:
+      type: string
+      label: 'Chat provider and model (provider__model), empty for the default chat provider'
+    max_candidates:
+      type: integer
+      label: 'Alternative terms asked for per query'
+      constraints:
+        Range:
+          min: 1
+          max: 10
+    min_searches:
+      type: integer
+      label: 'Searches a zero-result query needs before it is sent'
+      constraints:
+        Range:
+          min: 1
+          max: 1000
+    days:
+      type: integer
+      label: 'Days of zero-result searches considered'
+      constraints:
+        Range:
+          min: 1
+          max: 365
+    retry_days:
+      type: integer
+      label: 'Days before a query that led nowhere is sent again'
+      constraints:
+        Range:
+          min: 1
+          max: 365
+    max_match_share:
+      type: integer
+      label: 'Percent of the index a suggested term may match before it is dropped as too broad'
+      constraints:
+        Range:
+          min: 1
+          max: 100
+    cron:
+      type: mapping
+      label: 'Cron'
+      mapping:
+        enabled:
+          type: boolean
+          label: 'Draft proposals on cron'
+        limit:
+          type: integer
+          label: 'Queries sent per cron run'
+          constraints:
+            Range:
+              min: 1
+              max: 50
+        daily_limit:
+          type: integer
+          label: 'Requests cron may send to the provider per day'
+          constraints:
+            Range:
+              min: 1
+              max: 10000
+    instructions:
+      type: text
+      label: 'Extra instructions for the model'

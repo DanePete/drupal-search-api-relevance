@@ -1,0 +1,15 @@
+search_api_relevance_ai.settings:
+  path: '/admin/config/search/search-api-relevance/ai'
+  defaults:
+    _form: '\Drupal\search_api_relevance_ai\Form\AiSettingsForm'
+    _title: 'AI proposals'
+  requirements:
+    _permission: 'administer search api relevance'
+
+search_api_relevance_ai.propose:
+  path: '/admin/config/search/search-api-relevance/ai/propose'
+  defaults:
+    _form: '\Drupal\search_api_relevance_ai\Form\AiProposeForm'
+    _title: 'Draft proposals with AI'
+  requirements:
+    _permission: 'use ai for search api relevance proposals'

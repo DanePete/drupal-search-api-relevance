@@ -1,0 +1,17 @@
+entity.search_api_relevance_synonym_set.add_form:
+  route_name: entity.search_api_relevance_synonym_set.add_form
+  title: 'Add synonym set'
+  appears_on:
+    - entity.search_api_relevance_synonym_set.collection
+
+entity.search_api_relevance_rule.add_form:
+  route_name: entity.search_api_relevance_rule.add_form
+  title: 'Add ranking rule'
+  appears_on:
+    - entity.search_api_relevance_rule.collection
+
+entity.search_api_relevance_proposal.add_form:
+  route_name: entity.search_api_relevance_proposal.add_form
+  title: 'Propose a change'
+  appears_on:
+    - entity.search_api_relevance_proposal.collection

@@ -1,0 +1,37 @@
+langcode: en
+logging:
+  enabled: true
+  indexes: {  }
+  sample_rate: 100
+  retention_days: 90
+  max_key_length: 128
+  max_per_day: 100000
+  count_cached: false
+  request_keys_only: true
+  skip_bots: true
+  excluded_tags:
+    - search_api_autocomplete
+redaction:
+  enabled: true
+  patterns:
+    -
+      label: 'Email addresses'
+      pattern: '/[\p{L}\p{M}\p{N}._%+\-]+@[\p{L}\p{M}\p{N}\-]+(?:\.[\p{L}\p{M}\p{N}\-]+)*/u'
+      replacement: '[email]'
+    -
+      label: 'Payment card numbers'
+      pattern: '/(?<![\p{L}\p{N}_\-\/])(?:\p{N}[ \-]{0,3}){12,18}\p{N}(?![\p{L}\p{N}_\-\/])/u'
+      replacement: '[card]'
+    -
+      label: 'Phone numbers and other long digit runs'
+      pattern: '/(?<![\p{L}\p{N}_\-\/])(?!\p{N}{4}[\-\/]\p{N}{2}[\-\/]\p{N}{2}(?!\p{N}))(?!\p{N}{1,2}\/\p{N}{1,2}\/\p{N}{2,4}(?!\p{N}))[+(]{0,2}(?:\p{N}[\s().\-\/]{0,3}){6,14}\p{N}(?![\p{L}\p{N}_\-\/])/u'
+      replacement: '[phone]'
+click_tracking:
+  enabled: false
+  max_per_hour: 120
+replay:
+  role: anonymous
+  query_limit: 50
+  time_limit: 20
+  days: 30
+  results_compared: 10

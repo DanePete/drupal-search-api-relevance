@@ -1,0 +1,259 @@
+search_api_relevance.settings:
+  type: config_object
+  label: 'Search API Relevance settings'
+  mapping:
+    logging:
+      type: mapping
+      label: 'Query logging'
+      mapping:
+        enabled:
+          type: boolean
+          label: 'Log search queries'
+        indexes:
+          type: sequence
+          label: 'Logged indexes (empty logs every index)'
+          sequence:
+            type: string
+            label: 'Index ID'
+        sample_rate:
+          type: integer
+          label: 'Percentage of searches logged'
+          constraints:
+            Range:
+              min: 1
+              max: 100
+        retention_days:
+          type: integer
+          label: 'Days a logged search is kept'
+          constraints:
+            Range:
+              min: 1
+              max: 3650
+        max_key_length:
+          type: integer
+          label: 'Maximum stored characters of a query'
+          constraints:
+            Range:
+              min: 16
+              max: 255
+        max_per_day:
+          type: integer
+          label: 'Most searches stored per index per day, 0 for no limit'
+          constraints:
+            Range:
+              min: 0
+              max: 100000000
+        count_cached:
+          type: boolean
+          label: 'Keep keyword result pages out of caches so every search is counted'
+        request_keys_only:
+          type: boolean
+          label: 'Only log searches whose keywords come from the request'
+        skip_bots:
+          type: boolean
+          label: 'Skip searches from self-declared crawlers'
+        excluded_tags:
+          type: sequence
+          label: 'Query tags that are never logged'
+          sequence:
+            type: string
+            label: 'Query tag'
+    redaction:
+      type: mapping
+      label: 'Redaction'
+      mapping:
+        enabled:
+          type: boolean
+          label: 'Redact personal data before storing a query'
+        patterns:
+          type: sequence
+          label: 'Redaction patterns, applied in order'
+          sequence:
+            type: mapping
+            label: 'Redaction pattern'
+            mapping:
+              label:
+                type: label
+                label: 'Name'
+              pattern:
+                type: string
+                label: 'PCRE pattern, with delimiters and flags'
+              replacement:
+                type: string
+                label: 'Replacement text'
+    click_tracking:
+      type: mapping
+      label: 'Click tracking'
+      mapping:
+        enabled:
+          type: boolean
+          label: 'Record clicks on search results'
+        max_per_hour:
+          type: integer
+          label: 'Clicks accepted per client per hour'
+          constraints:
+            Range:
+              min: 1
+              max: 10000
+    replay:
+      type: mapping
+      label: 'Replay'
+      mapping:
+        role:
+          type: string
+          label: 'Role replays run as (anonymous, or a role ID)'
+        query_limit:
+          type: integer
+          label: 'Maximum logged queries replayed'
+          constraints:
+            Range:
+              min: 1
+              max: 500
+        time_limit:
+          type: integer
+          label: 'Replay time budget in seconds'
+          constraints:
+            Range:
+              min: 1
+              max: 120
+        days:
+          type: integer
+          label: 'Days of logged queries considered'
+          constraints:
+            Range:
+              min: 1
+              max: 365
+        results_compared:
+          type: integer
+          label: 'Top results compared per query'
+          constraints:
+            Range:
+              min: 1
+              max: 50
+
+search_api_relevance.synonym_set.*:
+  type: config_entity
+  label: 'Synonym set'
+  mapping:
+    id:
+      type: machine_name
+      label: 'Machine name'
+    label:
+      type: required_label
+      label: 'Label'
+    index:
+      type: string
+      label: 'Search index'
+    language:
+      type: string
+      label: 'Language code the set applies to, empty for every language'
+    type:
+      type: string
+      label: 'Synonym type'
+      constraints:
+        Choice:
+          choices:
+            - equivalent
+            - one_way
+    terms:
+      type: sequence
+      label: 'Terms (all terms for equivalent sets, triggers for one-way sets)'
+      sequence:
+        type: string
+        label: 'Term'
+    expansions:
+      type: sequence
+      label: 'Expansions (one-way sets only)'
+      sequence:
+        type: string
+        label: 'Expansion'
+
+search_api_relevance.rule.*:
+  type: config_entity
+  label: 'Ranking rule'
+  mapping:
+    id:
+      type: machine_name
+      label: 'Machine name'
+    label:
+      type: required_label
+      label: 'Label'
+    index:
+      type: string
+      label: 'Search index'
+    weight:
+      type: integer
+      label: 'Weight'
+    match:
+      type: string
+      label: 'How triggers match the query'
+      constraints:
+        Choice:
+          choices:
+            - exact
+            - contains
+    triggers:
+      type: sequence
+      label: 'Trigger queries'
+      sequence:
+        type: string
+        label: 'Trigger query'
+    pins:
+      type: sequence
+      label: 'Pinned items, in order'
+      sequence:
+        type: string
+        label: 'Search API item ID'
+    hidden:
+      type: sequence
+      label: 'Hidden items'
+      sequence:
+        type: string
+        label: 'Search API item ID'
+    boosts:
+      type: sequence
+      label: 'Boosted items'
+      sequence:
+        type: mapping
+        label: 'Boost'
+        mapping:
+          item_id:
+            type: string
+            label: 'Search API item ID'
+          factor:
+            type: float
+            label: 'Score multiplier'
+
+plugin.plugin_configuration.search_api_processor.search_api_relevance_synonyms:
+  type: search_api.default_processor_configuration
+  label: 'Query-time synonyms processor configuration'
+  mapping:
+    max_expansions:
+      type: integer
+      label: 'Maximum alternative terms added to one query'
+    max_clauses:
+      type: integer
+      label: 'Most Solr clauses an expanded query may hold'
+      constraints:
+        Range:
+          min: 16
+          max: 4096
+    query_form:
+      type: string
+      label: 'Query form'
+      constraints:
+        Choice:
+          - auto
+          - nested
+          - alternatives
+
+plugin.plugin_configuration.search_api_processor.search_api_relevance_rules:
+  type: search_api.default_processor_configuration
+  label: 'Ranking rules processor configuration'
+  mapping:
+    rerank_window:
+      type: integer
+      label: 'Results re-ranked by boosts'
+    max_pins:
+      type: integer
+      label: 'Maximum pinned items per query'

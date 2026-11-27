@@ -1,0 +1,54 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - search_api.server.relevance_test_server
+  module:
+    - entity_test
+    - search_api_relevance
+id: relevance_test_index
+name: 'Relevance test index'
+description: 'Test entities with a name and a bundle.'
+read_only: false
+field_settings:
+  name:
+    label: Name
+    datasource_id: 'entity:entity_test_mulrev'
+    property_path: name
+    type: text
+  type:
+    label: Type
+    datasource_id: 'entity:entity_test_mulrev'
+    property_path: type
+    type: string
+datasource_settings:
+  'entity:entity_test_mulrev': {  }
+processor_settings:
+  ignorecase:
+    all_fields: true
+    fields:
+      - name
+      - type
+    weights:
+      preprocess_index: -20
+      preprocess_query: -20
+  search_api_relevance_rules:
+    weights:
+      preprocess_query: -45
+      postprocess_query: -50
+    rerank_window: 50
+    max_pins: 10
+  search_api_relevance_synonyms:
+    weights:
+      preprocess_query: -50
+    max_expansions: 20
+    query_form: auto
+    max_clauses: 640
+tracker_settings:
+  default:
+    indexing_order: fifo
+options:
+  cron_limit: 50
+  index_directly: false
+  track_changes_in_references: false
+server: relevance_test_server

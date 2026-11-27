@@ -1,0 +1,4 @@
+use ai for search api relevance proposals:
+  title: 'Ask AI to draft relevance proposals'
+  description: 'Send zero-result queries to the configured AI provider. Each request costs money and sends the redacted query text to a third party.'
+  restrict access: true

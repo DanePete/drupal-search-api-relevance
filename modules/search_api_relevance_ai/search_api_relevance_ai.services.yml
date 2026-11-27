@@ -1,0 +1,14 @@
+parameters:
+  search_api_relevance_ai.skip_procedural_hook_scan: true
+
+services:
+  _defaults:
+    autoconfigure: true
+    autowire: true
+
+  logger.channel.search_api_relevance_ai:
+    parent: logger.channel_base
+    arguments: ['search_api_relevance_ai']
+
+  Drupal\search_api_relevance_ai\PromptBuilder: ~
+  Drupal\search_api_relevance_ai\AiSynonymProposer: ~
