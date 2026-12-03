@@ -105,8 +105,7 @@ final class FormsAtSpeedTest extends WebDriverTestBase {
    * Loads a synonym set the browser saved, failing when it is missing.
    */
   protected function synonymSet(string $id): SynonymSet {
-    $this->reset();
-    $set = SynonymSet::load($id);
+    $set = $this->waitForSaved(fn () => SynonymSet::load($id));
     $this->assertInstanceOf(SynonymSet::class, $set, "The synonym set $id was saved.");
     return $set;
   }
@@ -115,16 +114,37 @@ final class FormsAtSpeedTest extends WebDriverTestBase {
    * Loads a ranking rule the browser saved, failing when it is missing.
    */
   protected function rule(string $id): RelevanceRule {
-    $this->reset();
-    $rule = RelevanceRule::load($id);
+    $rule = $this->waitForSaved(fn () => RelevanceRule::load($id));
     $this->assertInstanceOf(RelevanceRule::class, $rule, "The rule $id was saved.");
     return $rule;
+  }
+
+  /**
+   * Loads what the browser saved, waiting until the test process sees it.
+   *
+   * The page says "Saved" once the browser's request has committed, but on
+   * SQLite (write-ahead log) this process can still read from an older
+   * snapshot for a moment. This waits on the condition, not for a fixed
+   * time; an entity that was never saved still fails after the timeout.
+   *
+   * @param callable(): mixed $load
+   *   Loads the entity, returning NULL while it is missing.
+   */
+  protected function waitForSaved(callable $load): mixed {
+    $entity = NULL;
+    $this->getSession()->getPage()->waitFor(10, function () use ($load, &$entity) {
+      $this->reset();
+      $entity = $load();
+      return $entity !== NULL;
+    });
+    return $entity;
   }
 
   /**
    * Clears the entity caches the browser's requests changed.
    */
   protected function reset(): void {
+    \Drupal::configFactory()->reset();
     foreach (['search_api_relevance_synonym_set', 'search_api_relevance_rule', 'search_api_relevance_proposal'] as $type) {
       \Drupal::entityTypeManager()->getStorage($type)->resetCache();
     }

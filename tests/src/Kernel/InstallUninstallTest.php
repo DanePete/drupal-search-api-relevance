@@ -121,6 +121,22 @@ final class InstallUninstallTest extends KernelTestBase {
   }
 
   /**
+   * The 1.0.1 post update drops compiled synonym and rule maps.
+   *
+   * Folding changed (invisible marks, punctuation around trigger words), so
+   * maps compiled by 1.0.0 must be rebuilt.
+   */
+  public function testPostUpdateDropsCompiledMaps(): void {
+    $cache = $this->container->get('cache.default');
+    $cache->set('search_api_relevance:rules:acme_index', ['stale'], tags: ['config:search_api_relevance_rule_list']);
+    $cache->set('search_api_relevance:synonyms:acme_index:en', ['stale'], tags: ['config:search_api_relevance_synonym_set_list']);
+    require_once dirname(__DIR__, 3) . '/search_api_relevance.post_update.php';
+    search_api_relevance_post_update_refold_triggers_and_terms();
+    $this->assertFalse($cache->get('search_api_relevance:rules:acme_index'));
+    $this->assertFalse($cache->get('search_api_relevance:synonyms:acme_index:en'));
+  }
+
+  /**
    * Uninstalling removes tables, state, config and processors.
    */
   public function testUninstall(): void {

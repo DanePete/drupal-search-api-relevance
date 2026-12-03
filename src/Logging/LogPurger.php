@@ -45,9 +45,9 @@ class LogPurger {
    * @param float $budget
    *   Seconds to spend at most, checked between chunks.
    *
-   * @return array{replays: int, searches: int, clicks: int, complete: bool, before: int}
-   *   Rows deleted, replays scrubbed, whether everything expired is gone, and
-   *   the cut-off.
+   * @return array{replays: int, proposals: int, searches: int, clicks: int, complete: bool, before: int}
+   *   Rows deleted, replays scrubbed, proposals deleted, whether everything
+   *   expired is gone, and the cut-off.
    */
   public function purge(float $budget = self::CRON_BUDGET): array {
     $days = max(1, (int) ($this->configFactory->get('search_api_relevance.settings')->get('logging.retention_days') ?? 90));
@@ -55,20 +55,24 @@ class LogPurger {
     $deadline = microtime(TRUE) + max(0.1, $budget);
     $searches = $this->storage->purgeBefore(LogStorage::LOG_TABLE, $before, $deadline);
     $clicks = $this->storage->purgeBefore(LogStorage::CLICK_TABLE, $before, $deadline);
-    // The copies of logged queries kept in proposal replays follow the log.
-    $replays = $this->scrubber->scrubOlderThan($before);
+    // The copies of logged queries kept on proposals follow the log: replay
+    // rows are scrubbed, and pending or rejected proposals whose query the
+    // log no longer holds are deleted.
+    $proposals = $this->scrubber->expire($before);
     $result = [
-      'replays' => $replays,
+      'replays' => $proposals['replays'],
+      'proposals' => $proposals['deleted'],
       'searches' => $searches['deleted'],
       'clicks' => $clicks['deleted'],
       'complete' => $searches['complete'] && $clicks['complete'],
       'before' => $before,
     ];
     $this->state->set(self::STATE_KEY, $result + ['time' => $this->time->getRequestTime()]);
-    if ($result['searches'] || $result['clicks']) {
-      $this->logger->info('Purged @searches logged searches and @clicks clicks older than @days days.', [
+    if ($result['searches'] || $result['clicks'] || $result['proposals']) {
+      $this->logger->info('Purged @searches logged searches, @clicks clicks and @proposals proposals older than @days days.', [
         '@searches' => $result['searches'],
         '@clicks' => $result['clicks'],
+        '@proposals' => $result['proposals'],
         '@days' => $days,
       ]);
     }

@@ -118,6 +118,44 @@ final class RetentionAndErasureTest extends RelevanceKernelTestBase {
   }
 
   /**
+   * Pending and rejected proposals do not outlive the log's retention.
+   *
+   * A proposal carries the query a visitor typed, and an AI draft the model's
+   * words about it. Once the log no longer holds that query and the proposal
+   * is older than the retention period, it is deleted on the same cron pass.
+   * Approved proposals became configuration and stay.
+   */
+  public function testPurgeDeletesExpiredProposals(): void {
+    $now = $this->container->get('datetime.time')->getRequestTime();
+    $old = $now - 5 * 86400;
+    $this->config('search_api_relevance.settings')->set('logging.retention_days', 1)->save();
+    $this->insertLogRows([
+      ['search_keys' => 'jane doe order 48213', 'created' => $old],
+      ['search_keys' => 'desk', 'created' => $now - 3600],
+    ]);
+    $proposal = function (string $keys, int $created, string $state = ProposalInterface::STATE_PENDING): ProposalInterface {
+      $proposal = $this->proposalWithReplay($keys, $created, [$keys]);
+      $proposal->set('created', $created)->setState($state)->save();
+      return $proposal;
+    };
+    $expired_pending = $proposal('jane doe order 48213', $old);
+    $expired_rejected = $proposal('acme order 77', $old, ProposalInterface::STATE_REJECTED);
+    // Still searched within the retention period: the log holds it anyway.
+    $still_searched = $proposal('desk', $old);
+    // Too new to have outlived anything.
+    $fresh = $proposal('northwind lamp', $now - 3600);
+    $approved = $proposal('acme sofa', $old, ProposalInterface::STATE_APPROVED);
+
+    $result = $this->container->get(LogPurger::class)->purge(30.0);
+    $this->assertSame(2, $result['proposals']);
+    $this->assertNull($this->manager->load((int) $expired_pending->id()), 'A pending proposal outlived the retention period.');
+    $this->assertNull($this->manager->load((int) $expired_rejected->id()), 'A rejected proposal outlived the retention period.');
+    $this->assertNotNull($this->manager->load((int) $still_searched->id()));
+    $this->assertNotNull($this->manager->load((int) $fresh->id()));
+    $this->assertNotNull($this->manager->load((int) $approved->id()));
+  }
+
+  /**
    * Scrubbing visits every proposal over several runs, however many.
    */
   public function testScrubbingIsChunked(): void {

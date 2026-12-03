@@ -8,6 +8,7 @@ use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\search_api_relevance\Entity\ProposalInterface;
+use Drupal\search_api_relevance\Logging\LogStorage;
 
 /**
  * Removes logged query text from the replays stored on proposals.
@@ -32,6 +33,7 @@ final class ReplayScrubber {
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
     protected StateInterface $state,
+    protected LogStorage $logStorage,
   ) {}
 
   /**
@@ -47,6 +49,37 @@ final class ReplayScrubber {
    *   The number of replays scrubbed.
    */
   public function scrubOlderThan(int $before): int {
+    return $this->walk($before, FALSE)['replays'];
+  }
+
+  /**
+   * Applies the retention period to one chunk of proposals.
+   *
+   * Replays run before the cut-off lose their rows, as scrubOlderThan() does.
+   * A pending or rejected proposal goes entirely once it is older than the
+   * cut-off and the log holds no search for its query since then: its query
+   * is a visitor's words (and an AI draft's rationale the model's words about
+   * them), and it must not outlive the log it came from. A proposal whose
+   * query is still being searched stays, since the log holds the same text.
+   * Approved proposals became configuration and stay.
+   *
+   * @param int $before
+   *   The retention cut-off.
+   *
+   * @return array{replays: int, deleted: int}
+   *   Replays scrubbed and proposals deleted.
+   */
+  public function expire(int $before): array {
+    return $this->walk($before, TRUE);
+  }
+
+  /**
+   * Walks one chunk of proposals from the cursor.
+   *
+   * @return array{replays: int, deleted: int}
+   *   Replays scrubbed and proposals deleted.
+   */
+  private function walk(int $before, bool $delete_expired): array {
     $storage = $this->storage();
     $cursor = (int) $this->state->get(self::CURSOR, 0);
     $ids = $storage->getQuery()
@@ -57,14 +90,39 @@ final class ReplayScrubber {
       ->execute();
     // Wrap around once the end is reached.
     $this->state->set(self::CURSOR, count($ids) < self::CHUNK ? 0 : (int) max($ids));
-    $scrubbed = 0;
+    $result = ['replays' => 0, 'deleted' => 0];
+    $expired = [];
     foreach ($storage->loadMultiple($ids) as $proposal) {
-      if ($proposal instanceof ProposalInterface && $proposal->scrubReplay(NULL, $before)) {
+      if (!$proposal instanceof ProposalInterface) {
+        continue;
+      }
+      if ($delete_expired && $this->isExpired($proposal, $before)) {
+        $expired[] = $proposal;
+        continue;
+      }
+      if ($proposal->scrubReplay(NULL, $before)) {
         $proposal->save();
-        $scrubbed++;
+        $result['replays']++;
       }
     }
-    return $scrubbed;
+    if ($expired !== []) {
+      $storage->delete($expired);
+      $result['deleted'] = count($expired);
+    }
+    return $result;
+  }
+
+  /**
+   * Whether a proposal has outlived the retention period.
+   */
+  private function isExpired(ProposalInterface $proposal, int $before): bool {
+    if ($proposal->getState() === ProposalInterface::STATE_APPROVED) {
+      return FALSE;
+    }
+    if ((int) $proposal->get('created')->value >= $before) {
+      return FALSE;
+    }
+    return !$this->logStorage->hasSearchSince($proposal->getIndexId(), $proposal->getSearchKeys(), $before);
   }
 
   /**

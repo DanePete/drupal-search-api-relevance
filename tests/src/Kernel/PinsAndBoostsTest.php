@@ -13,6 +13,7 @@ use Drupal\search_api_relevance\Overlay;
 use Drupal\search_api_relevance\Plugin\search_api\processor\PinsAndBoosts;
 use Drupal\search_api_relevance\QueryOptions;
 use Drupal\search_api_relevance\Rules\RuleRepository;
+use Drupal\search_api_relevance\Text\KeysNormalizer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -379,6 +380,75 @@ final class PinsAndBoostsTest extends RelevanceKernelTestBase {
     $this->createRule([13], [], ['triggers' => ['widget'], 'match' => 'contains']);
     $this->assertSame(13, $this->search('alpha widget', 0, 1)[0]);
     $this->assertNotContains(13, $this->search('widgets'));
+  }
+
+  /**
+   * Punctuation around a word does not stop a rule; punctuation inside does.
+   *
+   * Backends' tokenizers drop the question mark of "tv?" and the full stop
+   * of "tv.", so those searches return what "tv" returns; a rule for "tv"
+   * must fire for them too, or its hidden items show. Punctuation that is
+   * part of a term (c++, at&t, 3.5, .net, c#) still has to match exactly.
+   */
+  public function testTriggersIgnoreSurroundingPunctuation(): void {
+    $rules = [
+      'tv' => ['tv', 'exact'],
+      'tv_contains' => ['tv', 'contains'],
+      'cpp' => ['c++', 'exact'],
+      'att' => ['AT&T', 'exact'],
+      'version' => ['3.5', 'exact'],
+      'dotnet' => ['.net', 'exact'],
+      'csharp' => ['c#', 'exact'],
+    ];
+    foreach ($rules as $id => [$trigger, $match]) {
+      RelevanceRule::create([
+        'id' => $id,
+        'label' => $id,
+        'index' => self::INDEX_ID,
+        'match' => $match,
+        'triggers' => [$trigger],
+        'pins' => [$this->itemId(13)],
+      ])->save();
+    }
+    $repository = $this->container->get(RuleRepository::class);
+    $normalizer = $this->container->get(KeysNormalizer::class);
+    $matched = function (string $typed) use ($repository, $normalizer): array {
+      $ids = array_column($repository->matching(self::INDEX_ID, $normalizer->normalize($typed)), 'id');
+      sort($ids);
+      return $ids;
+    };
+    foreach (['tv?', 'TV.', 'tv!', '¿tv?', '(tv)', 'tv...', 'tv,'] as $typed) {
+      $this->assertSame(['tv', 'tv_contains'], $matched($typed), $typed);
+    }
+    $this->assertSame(['tv_contains'], $matched('cheap tv!'));
+    $this->assertSame(['tv_contains'], $matched('tv, cheap'));
+    $this->assertSame([], $matched('tvs'));
+    $this->assertSame([], $matched('tv-'));
+
+    $this->assertSame(['cpp'], $matched('c++'));
+    $this->assertSame(['cpp'], $matched('C++?'));
+    $this->assertSame([], $matched('c'));
+    $this->assertSame(['att'], $matched('at&t'));
+    $this->assertSame(['att'], $matched('at&t.'));
+    $this->assertSame([], $matched('at t'));
+    $this->assertSame(['version'], $matched('3.5'));
+    $this->assertSame(['version'], $matched('3.5.'));
+    $this->assertSame([], $matched('35'));
+    $this->assertSame([], $matched('3'));
+    $this->assertSame(['dotnet'], $matched('.net'));
+    $this->assertSame([], $matched('net'));
+    $this->assertSame(['csharp'], $matched('c#'));
+
+    // End to end: the hidden item of a rule for "widget" stays hidden for
+    // "widget?".
+    RelevanceRule::create([
+      'id' => 'hide_widget',
+      'label' => 'Hide',
+      'index' => self::INDEX_ID,
+      'triggers' => ['widget'],
+      'hidden' => [$this->itemId($this->natural[0])],
+    ])->save();
+    $this->assertNotContains($this->natural[0], $this->search('widget?', 0, NULL, $this->articlesOnly(...)));
   }
 
   /**

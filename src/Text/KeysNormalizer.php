@@ -23,6 +23,23 @@ final class KeysNormalizer {
   private const MAX_DEPTH = 16;
 
   /**
+   * Opening marks stripped from the start of a word for trigger matching.
+   *
+   * Inverted question and exclamation marks, opening brackets and quotation
+   * marks (the double ones are already gone after normalizeText()).
+   */
+  private const LEADING_PUNCTUATION = '/^[\x{00BF}\x{00A1}(\[{\x{2018}\x{2039}\x{300C}\x{300E}\x{FF08}\']+/u';
+
+  /**
+   * Closing marks stripped from the end of a word for trigger matching.
+   *
+   * Full stops, commas, colons, semicolons, question and exclamation marks,
+   * ellipses, closing brackets and quotation marks, including their CJK and
+   * Arabic forms.
+   */
+  private const TRAILING_PUNCTUATION = '/[.,;:!?\x{2026})\]}\x{2019}\x{203A}\x{3001}\x{3002}\x{300D}\x{300F}\x{FF09}\x{060C}\x{061B}\x{061F}\x{06D4}\']+$/u';
+
+  /**
    * Flattens keys into the text a visitor would have typed.
    *
    * @param mixed $keys
@@ -103,6 +120,34 @@ final class KeysNormalizer {
     $text = preg_replace('/["\x{201C}\x{201D}\x{201E}\x{00AB}\x{00BB}]+/u', ' ', $text) ?? '';
     $text = preg_replace('/\s+/u', ' ', $text) ?? '';
     return trim($text);
+  }
+
+  /**
+   * Strips the punctuation around each word, for rule trigger matching only.
+   *
+   * Backends' tokenizers drop sentence punctuation, so "tv?", "tv." and
+   * "(tv)" find what "tv" finds, and a rule for "tv" must fire for them too.
+   * Only marks that end or open a sentence, a clause or a bracket go; a
+   * leading dot, "#", "+", "&", "-" and "/" are kept, and so is anything
+   * inside a word, so c++, c#, .net, at&t and 3.5 still match exactly. Logged
+   * text never goes through this: it is what the visitor typed.
+   *
+   * @param string $normalized
+   *   Text already normalized with normalizeText().
+   */
+  public function foldForMatching(string $normalized): string {
+    if ($normalized === '') {
+      return '';
+    }
+    $words = [];
+    foreach (explode(' ', $normalized) as $word) {
+      $word = preg_replace(self::LEADING_PUNCTUATION, '', $word) ?? $word;
+      $word = preg_replace(self::TRAILING_PUNCTUATION, '', $word) ?? $word;
+      if ($word !== '') {
+        $words[] = $word;
+      }
+    }
+    return implode(' ', $words);
   }
 
   /**

@@ -50,6 +50,9 @@ final class RuleRepository implements CacheTagsInvalidatorInterface {
    *   Matching rule definitions.
    */
   public function matching(string $index_id, string $normalized_keys, ?Overlay $overlay = NULL): array {
+    // Punctuation around words is not part of the question (see
+    // KeysNormalizer::foldForMatching()); triggers are folded the same way.
+    $normalized_keys = $this->normalizer->foldForMatching($normalized_keys);
     if ($normalized_keys === '') {
       return [];
     }
@@ -101,6 +104,7 @@ final class RuleRepository implements CacheTagsInvalidatorInterface {
    */
   public function matches(array $definition, string $normalized_keys): bool {
     $contains = ($definition['match'] ?? RelevanceRuleInterface::MATCH_EXACT) === RelevanceRuleInterface::MATCH_CONTAINS;
+    $normalized_keys = $this->normalizer->foldForMatching($normalized_keys);
     $haystack = ' ' . $normalized_keys . ' ';
     $triggers = $definition['normalized_triggers'] ?? $this->normalizeTriggers((array) ($definition['triggers'] ?? []));
     foreach ($triggers as $trigger) {
@@ -127,7 +131,7 @@ final class RuleRepository implements CacheTagsInvalidatorInterface {
   public function normalizeTriggers(array $triggers): array {
     $normalized = [];
     foreach ($triggers as $trigger) {
-      $trigger = $this->normalizer->normalizeText(is_scalar($trigger) ? (string) $trigger : '');
+      $trigger = $this->normalizer->foldForMatching($this->normalizer->normalizeText(is_scalar($trigger) ? (string) $trigger : ''));
       if ($trigger !== '') {
         $normalized[] = $trigger;
       }

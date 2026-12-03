@@ -178,7 +178,12 @@ limitations), and its searches work exactly as without this module.
 ### Pins, boosts and hidden items
 
 A **ranking rule** has trigger queries that match the query exactly or as
-whole words inside it, and any of:
+whole words inside it. Matching ignores case, extra spaces, quotation marks
+and the punctuation around a word, as the backends' tokenizers do: a rule
+for "tv" fires for "TV", "tv?", "tv." and "(tv)". Punctuation inside or
+leading a term is kept and must match exactly: "c++", "c#", ".net", "at&t"
+and "3.5" are their own triggers, and "c", "net" or "35" do not fire them.
+A rule has any of:
 
 - **pins**: items shown first, in order, on page one;
 - **boosts**: score multipliers; above 1 lifts an item, below 1 buries it;
@@ -212,7 +217,8 @@ zero-result report, by hand, or with the AI submodule. On its review page:
    replay shown on the page: if someone edits or replays the proposal while
    the page is open, approving is refused until it is reloaded. Who approved
    or rejected a proposal, and when, is recorded on it.
-3. **Reject** keeps the query from being proposed again automatically.
+3. **Reject** keeps the query from being proposed again automatically,
+   until retention removes the rejected proposal (see Privacy).
 
 Approving changes active configuration. Export configuration afterwards, or
 a later `drush config:import` removes it (or exclude these config entities
@@ -301,11 +307,16 @@ search-api-relevance:purge --containing=...`): it deletes the matching
 searches and clicks in small chunks, removes the query from the replays
 stored on proposals, and deletes pending and rejected proposals made for it.
 An approved proposal that carries the query becomes configuration; the
-command lists those so you can edit or delete them yourself. Replays stored
-on proposals follow the retention period too: after it, their query text is
-removed and only the counts stay. A label taken from a logged query that
-holds digits or a redaction token is replaced by "Proposal N" before it
-reaches exported configuration.
+command lists those so you can edit or delete them yourself. Proposals
+follow the retention period too, on the same cron pass that purges the log:
+replays stored on them lose their query text after it (only the counts
+stay), and a pending or rejected proposal older than the retention period is
+deleted once the log no longer holds its query (an AI draft's rationale goes
+with it). Pending ones are deleted rather than blanked because a proposal
+without its query cannot be replayed or reviewed; one whose query people
+still search for stays. Approved proposals stay: they became configuration.
+A label taken from a logged query that holds digits or a redaction token is
+replaced by "Proposal N" before it reaches exported configuration.
 
 With the AI submodule the redacted query leaves the site for your AI
 provider, which has its own retention; read its terms before turning on
@@ -410,7 +421,9 @@ default), aborted queries and crawler requests are skipped.
 Unicode NFKC, strips control and invisible format characters and quotation
 marks, lower-cases and collapses whitespace. The same normalization feeds
 logs, rule triggers and synonym matching, so "TV", " tv " and the full-width
-"ＴＶ" are one query.
+"ＴＶ" are one query. Rule matching alone also drops the sentence and bracket
+punctuation around each word (`KeysNormalizer::foldForMatching()`), on the
+query and the triggers alike; the log keeps the text as typed.
 
 **Synonyms.** The processor runs first in `preprocess_query` (weight -50),
 so the alternatives are tokenized, lower-cased and stemmed like the typed

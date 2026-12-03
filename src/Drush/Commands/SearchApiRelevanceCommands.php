@@ -142,16 +142,18 @@ final class SearchApiRelevanceCommands extends DrushCommands {
       }
       return self::EXIT_SUCCESS;
     }
-    $total = ['searches' => 0, 'clicks' => 0];
+    $total = ['searches' => 0, 'clicks' => 0, 'proposals' => 0];
     // A generous budget per pass; loop until the backlog is gone.
     do {
       $result = $this->purger->purge(60.0);
       $total['searches'] += $result['searches'];
       $total['clicks'] += $result['clicks'];
+      $total['proposals'] += $result['proposals'];
     } while (!$result['complete']);
-    $this->io()->success(dt('Deleted @searches expired searches and @clicks expired clicks.', [
+    $this->io()->success(dt('Deleted @searches expired searches, @clicks expired clicks and @proposals expired proposals.', [
       '@searches' => $total['searches'],
       '@clicks' => $total['clicks'],
+      '@proposals' => $total['proposals'],
     ]));
     return self::EXIT_SUCCESS;
   }
