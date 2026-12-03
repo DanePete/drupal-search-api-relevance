@@ -11,9 +11,11 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\search_api\Attribute\SearchApiProcessor;
 use Drupal\search_api\Plugin\PluginFormTrait;
 use Drupal\search_api\Processor\ProcessorPluginBase;
+use Drupal\search_api\Query\ConditionGroupInterface;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\Query\ResultSetInterface;
 use Drupal\search_api\SearchApiException;
+use Drupal\search_api_relevance\EventSubscriber\PinEligibilitySubscriber;
 use Drupal\search_api_relevance\Overlay;
 use Drupal\search_api_relevance\QueryOptions;
 use Drupal\search_api_relevance\Rules\RankingPlan;
@@ -28,12 +30,13 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * Works in three steps, because the right moment for each differs:
  * 1. preprocess_query (this class): match rules against the typed query and
  *    record a plan on the query.
- * 2. search_api.query_pre_execute (PinEligibilitySubscriber, after facets and
- *    other modules added their filters): keep only pins that pass the
- *    query's filters, exclude them and hidden items from the natural
- *    results and set the range the backend must return.
- * 3. postprocess_query (this class, before highlighting): put the pins on
- *    top, re-rank the boost window and fix the result count.
+ * 2. search_api.query_pre_execute (PinEligibilitySubscriber, after facets
+ *    added their filters): exclude the pins and hidden items from the
+ *    natural results and set the range the backend must return.
+ * 3. postprocess_query (this class, before highlighting): keep only the pins
+ *    that pass the query's final filters (including those added by tag
+ *    listeners and alter hooks, which run after step 2), put them on top,
+ *    re-rank the boost window and fix the result count.
  *
  * Pins and boosts apply only while results are ordered by relevance; hidden
  * items stay hidden under any order.
@@ -249,7 +252,18 @@ class PinsAndBoosts extends ProcessorPluginBase implements PluginFormInterface {
     if (!is_array($plan) || empty($plan['prepared']) || empty($plan['active'])) {
       return;
     }
+    $planned_pins = count((array) $plan['eligible']);
     $eligible = (array) $plan['eligible'];
+    if (empty($plan['checked'])) {
+      // Only now is every filter on the query: Search API runs the
+      // "search_api.query_pre_execute.TAG" listeners and the alter hooks
+      // after the event that planned the page, and a pin must pass their
+      // filters as well as the visitor's.
+      $eligible = $eligible === [] ? [] : $this->eligiblePins($query, array_values(array_map('strval', $eligible)));
+      $plan['eligible'] = $eligible;
+      $plan['checked'] = TRUE;
+      $query->setOption(QueryOptions::PLAN, $plan);
+    }
     $layout = $plan['layout'];
     $items = $results->getResultItems();
 
@@ -257,11 +271,18 @@ class PinsAndBoosts extends ProcessorPluginBase implements PluginFormInterface {
     // API cache plugins pre-execute the query to build their cache key and
     // only then set the pager's range, so the backend fetched the visitor's
     // page instead of the planned natural slice. That range is the real
-    // request: plan for it and fetch the right natural slice.
+    // request: plan for it and fetch the right natural slice. The same
+    // happens when fewer pins passed the final check than were planned for.
     $offset = $query->getOption('offset');
     $limit = $query->getOption('limit');
     $actual = ['offset' => (int) ($offset ?? 0), 'limit' => $limit === NULL ? NULL : (int) $limit];
-    if (!isset($plan['applied']) || $plan['applied'] !== $actual) {
+    $range_moved = !isset($plan['applied']) || $plan['applied'] !== $actual;
+    if ($range_moved || count($eligible) !== $planned_pins) {
+      $requested = $range_moved || !is_array($plan['requested'] ?? NULL) ? $actual : $plan['requested'];
+      $actual = [
+        'offset' => (int) ($requested['offset'] ?? 0),
+        'limit' => isset($requested['limit']) ? (int) $requested['limit'] : NULL,
+      ];
       $layout = RankingPlan::plan($actual['offset'], $actual['limit'], count($eligible), (array) $plan['boosts'] !== [], (int) $plan['window']);
       $natural_items = $this->fetchNatural($query, $layout);
       if ($natural_items === NULL) {
@@ -308,6 +329,88 @@ class PinsAndBoosts extends ProcessorPluginBase implements PluginFormInterface {
     if ($count !== NULL) {
       $results->setResultCount((int) $count + count($eligible));
     }
+  }
+
+  /**
+   * Returns the pins the finished query's filters let through, in pin order.
+   *
+   * A filter-only copy of the query is sent straight to the backend (no
+   * processors, no events, no results cache), so it cannot recurse or
+   * disturb facets.
+   *
+   * @param \Drupal\search_api\Query\QueryInterface $query
+   *   The executed query, with every filter on it.
+   * @param list<string> $pins
+   *   Pinned item IDs.
+   *
+   * @return list<string>
+   *   The eligible item IDs.
+   */
+  protected function eligiblePins(QueryInterface $query, array $pins): array {
+    $check = clone $query;
+    $check->getResults()->setResultItems([]);
+    // The pins were excluded from the natural results; the check must see
+    // them.
+    $conditions = &$check->getConditionGroup()->getConditions();
+    $conditions = array_values(array_filter($conditions, static fn ($condition): bool => !($condition instanceof ConditionGroupInterface && $condition->hasTag(PinEligibilitySubscriber::PIN_EXCLUSION_TAG))));
+    unset($conditions);
+    // Words the visitor excluded ("tv -samsung") stay in the check, so a pin
+    // never overrides an exclusion; the positive words go, since a pin is
+    // placed whether or not it matches them.
+    $negated = self::exclusions($query->getKeys());
+    $check->keys($negated === [] ? NULL : ['#conjunction' => 'AND'] + $negated);
+    $sorts = &$check->getSorts();
+    $sorts = [];
+    unset($sorts);
+    $check->addCondition('search_api_id', $pins, 'IN');
+    $check->range(0, count($pins));
+    $check->setOption(QueryOptions::INTERNAL, TRUE);
+    $check->setOption(QueryOptions::PLAN, NULL);
+    $check->setOption('search_api_facets', NULL);
+    $check->setOption('skip result count', TRUE);
+    try {
+      $this->index->getServerInstance()->search($check);
+    }
+    catch (SearchApiException $e) {
+      // Fail closed for the pins, open for the search: without the check the
+      // pins are dropped and the search works. Backend messages can echo the
+      // query, so only the class is logged.
+      $this->logger->warning('Pinned items were skipped because the eligibility check failed on index %index (@class).', [
+        '%index' => $this->index->id(),
+        '@class' => get_class($e),
+      ]);
+      return [];
+    }
+    $found = $check->getResults()->getResultItems();
+    return array_values(array_filter($pins, static fn (string $id): bool => isset($found[$id])));
+  }
+
+  /**
+   * Returns the groups the visitor excluded from the search.
+   *
+   * Only exclusions that are ANDed with everything else count: an exclusion
+   * inside an OR group does not rule an item out on its own.
+   *
+   * @param array<int|string, mixed>|string|null $keys
+   *   The query's keys.
+   *
+   * @return list<array<int|string, mixed>>
+   *   The negated groups.
+   */
+  protected static function exclusions(array|string|null $keys): array {
+    if (!is_array($keys) || strtoupper((string) ($keys['#conjunction'] ?? 'AND')) === 'OR') {
+      return [];
+    }
+    $groups = [];
+    foreach ($keys as $key => $value) {
+      if (is_string($key) && str_starts_with($key, '#')) {
+        continue;
+      }
+      if (is_array($value) && !empty($value['#negation'])) {
+        $groups[] = $value;
+      }
+    }
+    return $groups;
   }
 
   /**

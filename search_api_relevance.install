@@ -168,8 +168,12 @@ function search_api_relevance_schema(): array {
 function search_api_relevance_uninstall(): void {
   // Core drops the tables, the proposal entity and the module's config;
   // compiled synonym and rule maps live in cache.default under these tags.
-  \Drupal::state()->delete('search_api_relevance.purge');
-  \Drupal::state()->delete('search_api_relevance.scrub_cursor');
+  \Drupal::state()->deleteMultiple([
+    'search_api_relevance.purge',
+    'search_api_relevance.scrub_cursor',
+    // The last day an index reached its daily limit (LogStorage::STATE_CAP).
+    'search_api_relevance.cap_hit',
+  ]);
   \Drupal::service('cache_tags.invalidator')->invalidateTags([
     'config:search_api_relevance_synonym_set_list',
     'config:search_api_relevance_rule_list',

@@ -10,6 +10,7 @@ use Drupal\Component\Serialization\Json;
 use Drupal\Component\Serialization\Yaml;
 use Drupal\search_api_relevance\Entity\ProposalInterface;
 use Drupal\search_api_relevance\Entity\SynonymSet;
+use Drupal\search_api_relevance\Logging\LogStorage;
 use Drupal\search_api_relevance_ai\AiSynonymProposer;
 use Drupal\search_api_relevance_ai\Hook\AiHooks;
 use Drupal\search_api_relevance_ai\Plugin\QueueWorker\ProposeQueueWorker;
@@ -343,6 +344,44 @@ final class AiSynonymProposerTest extends RelevanceKernelTestBase {
     $this->assertSame(1, $this->countRequests(function () use ($proposer): void {
       $proposer->propose($this->index, 'zzzz');
     }));
+  }
+
+  /**
+   * A query erased from the log after cron queued it is never sent.
+   *
+   * Queued drafts wait for the next day once the daily limit is reached. An
+   * erasure request (or the retention period) deletes the logged searches in
+   * the meantime; the queued copy of the query must not still go to the
+   * provider and come back as a proposal.
+   */
+  public function testErasedQueryIsNotSentFromTheQueue(): void {
+    $rows = [];
+    foreach (['aaaa', 'jane doe'] as $keys) {
+      $rows[] = ['search_keys' => $keys, 'result_count' => 0];
+      $rows[] = ['search_keys' => $keys, 'result_count' => 0];
+      $this->mockReply($keys, [['term' => 'television', 'reason' => 'A guess.']]);
+    }
+    $this->insertLogRows($rows);
+    $this->config('search_api_relevance_ai.settings')->set('cron.enabled', TRUE)->save();
+    $sent = [];
+    $this->container->get('event_dispatcher')->addListener(PreGenerateResponseEvent::EVENT_NAME, static function (PreGenerateResponseEvent $event) use (&$sent): void {
+      $sent[] = $event->getInput()->getMessages()[0]->getText();
+    });
+    // Cron's first step queues both queries; the worker has not run yet (its
+    // time ran out, or the daily limit held the rest back).
+    $this->container->get(AiHooks::class)->cron();
+    $queue = $this->container->get('queue')->get(ProposeQueueWorker::QUEUE);
+    $this->assertSame(2, $queue->numberOfItems());
+
+    // The erasure request arrives before the worker runs.
+    $this->container->get(LogStorage::class)->deleteAll(NULL, 'jane doe');
+    $this->container->get('cron')->run();
+
+    $this->assertCount(1, $sent);
+    $this->assertStringContainsString('aaaa', $sent[0]);
+    $this->assertStringNotContainsString('jane', implode(' ', $sent), 'A query erased from the log was sent to the AI provider.');
+    $this->assertSame(0, $queue->numberOfItems());
+    $this->assertSame([], $this->container->get('entity_type.manager')->getStorage('search_api_relevance_proposal')->loadByProperties(['search_keys' => 'jane doe']));
   }
 
   /**

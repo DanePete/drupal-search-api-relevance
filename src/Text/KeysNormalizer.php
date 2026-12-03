@@ -92,6 +92,12 @@ final class KeysNormalizer {
     // disguise a word.
     $text = preg_replace('/\p{Cc}+/u', ' ', $text) ?? '';
     $text = preg_replace('/\p{Cf}+/u', '', $text) ?? '';
+    // The rest of Unicode's default-ignorable code points render as nothing
+    // too but are marks or letters, not format characters: the combining
+    // grapheme joiner, variation selectors, Hangul fillers (NFKC turns
+    // U+3164 into U+1160) and their kin. Between digits they would hide a
+    // card or phone number from every pattern.
+    $text = preg_replace('/[\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}]+/u', '', $text) ?? '';
     // Quotation marks only group words for the parser; '"cell phone"' and
     // 'cell phone' are the same question for analytics and rule matching.
     $text = preg_replace('/["\x{201C}\x{201D}\x{201E}\x{00AB}\x{00BB}]+/u', ' ', $text) ?? '';

@@ -199,6 +199,32 @@ final class PinsAndBoostsTest extends RelevanceKernelTestBase {
   }
 
   /**
+   * A filter added by a tag listener, after every base listener, binds pins.
+   *
+   * Search API dispatches "search_api.query_pre_execute.TAG" for each of the
+   * query's tags (Views adds "views" and "views_VIEW") only after the base
+   * event has finished, and a module restricting what a visitor may see often
+   * listens there. A pin checked before those filters existed would show an
+   * item the visitor's search can never return.
+   */
+  public function testPinRespectsTagListenerFilters(): void {
+    $this->createRule([14, $this->natural[3]]);
+    $this->container->get('event_dispatcher')->addListener(SearchApiEvents::QUERY_PRE_EXECUTE . '.acme_members', static function (QueryPreExecuteEvent $event): void {
+      $event->getQuery()->addCondition('type', 'article');
+    });
+    $expected = array_merge([$this->natural[3]], array_values(array_diff($this->natural, [$this->natural[3]])));
+    foreach ([0, 6] as $offset) {
+      $query = $this->query('widget', $offset, 6);
+      $query->addTag('acme_members');
+      $results = $query->execute();
+      $ids = $this->entityIds(array_keys($results->getResultItems()));
+      $this->assertNotContains(14, $ids, "Offset $offset");
+      $this->assertSame(array_slice($expected, $offset, 6), $ids, "Offset $offset");
+      $this->assertSame(12, (int) $results->getResultCount());
+    }
+  }
+
+  /**
    * A pinned item that no longer exists is skipped silently.
    */
   public function testMissingPin(): void {

@@ -118,7 +118,9 @@ final class PurgeLogForm extends ConfirmFormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $index = (string) $form_state->getValue('index');
-    $containing = $this->normalizer->normalizeText((string) $form_state->getValue('containing'));
+    // Folded the way logged keys are (every dash a hyphen), or a name pasted
+    // with an en dash would miss the searches it should erase.
+    $containing = $this->normalizer->normalizeText($this->normalizer->foldForRedaction((string) $form_state->getValue('containing')));
     $index_id = $index === '' ? NULL : $index;
     $this->logger('search_api_relevance')->notice('Deleting logged searches (@scope@filter).', [
       '@scope' => $index_id ?? 'all indexes',

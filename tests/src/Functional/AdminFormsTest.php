@@ -9,6 +9,7 @@ use Drupal\search_api_relevance\Entity\Proposal;
 use Drupal\search_api_relevance\Entity\RelevanceRule;
 use Drupal\search_api_relevance\Entity\SynonymSet;
 use Drupal\search_api_relevance\Logging\LogStorage;
+use Drupal\search_api_relevance\Text\LogKeysPreparer;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -309,6 +310,26 @@ final class AdminFormsTest extends RelevanceBrowserTestBase {
     $this->assertSame(0, \Drupal::service(LogStorage::class)->count(LogStorage::CLICK_TABLE));
     \Drupal::entityTypeManager()->getStorage('search_api_relevance_proposal')->resetCache();
     $this->assertSame([['keys' => 'desk']], Proposal::load($proposal->id())->getReplay()['rows']);
+  }
+
+  /**
+   * An erasure finds searches whatever dash the request was written with.
+   *
+   * Logged keys have every dash folded to "-" (so redaction patterns see
+   * phone and card numbers); a name pasted from an erasure request with an
+   * en dash must still find them.
+   */
+  public function testPurgeFormMatchesFoldedDashes(): void {
+    $stored = \Drupal::service(LogKeysPreparer::class)->prepare("Anne\u{2013}Marie Dupont order");
+    $this->assertSame('anne-marie dupont order', $stored);
+    $this->insertLogRows([
+      ['search_keys' => $stored],
+      ['search_keys' => 'desk'],
+    ]);
+    $this->drupalGet('admin/config/search/search-api-relevance/purge');
+    $this->submitForm(['containing' => "Anne\u{2013}Marie Dupont"], 'Delete');
+    $this->assertSession()->pageTextContains('Deleted one logged search.');
+    $this->assertSame(['desk'], array_column($this->loggedRows(), 'search_keys'));
   }
 
 }

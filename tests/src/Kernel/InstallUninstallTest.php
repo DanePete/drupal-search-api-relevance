@@ -11,6 +11,7 @@ use Drupal\search_api_relevance\Entity\Proposal;
 use Drupal\search_api_relevance\Entity\RelevanceRule;
 use Drupal\search_api_relevance\Entity\SynonymSet;
 use Drupal\search_api_relevance\Hook\RequirementsHooks;
+use Drupal\search_api_relevance\Logging\LogEntry;
 use Drupal\search_api_relevance\Logging\LogPurger;
 use Drupal\search_api_relevance\Logging\LogStorage;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -146,6 +147,13 @@ final class InstallUninstallTest extends KernelTestBase {
     $proposal->setPayload(['type' => 'one_way', 'terms' => ['tv'], 'expansions' => ['television']])->save();
     $this->container->get(LogStorage::class)->insertClick('acme_index', 'tv', 1, 1);
     $this->container->get('state')->set(LogPurger::STATE_KEY, ['complete' => TRUE]);
+    // The daily limit was reached once, as the status report remembers.
+    $this->config('search_api_relevance.settings')->set('logging.max_per_day', 1)->save();
+    $this->container->get(LogStorage::class)->insertEntries([
+      new LogEntry('acme_index', '', 'desk', 'terms', 'en', 1, 0, 100, 1),
+      new LogEntry('acme_index', '', 'lamp', 'terms', 'en', 1, 0, 100, 1),
+    ]);
+    $this->assertNotNull($this->container->get('state')->get(LogStorage::STATE_CAP));
 
     // Core refuses to uninstall a module whose content entities still exist;
     // the uninstall page links to deleting them first. Do the same.
@@ -157,6 +165,7 @@ final class InstallUninstallTest extends KernelTestBase {
     $this->assertFalse($schema->tableExists('search_api_relevance_click'));
     $this->assertFalse($schema->tableExists('search_api_relevance_proposal'));
     $this->assertNull($this->container->get('state')->get(LogPurger::STATE_KEY));
+    $this->assertNull($this->container->get('state')->get(LogStorage::STATE_CAP));
     $this->assertSame([], $this->container->get('config.factory')->listAll('search_api_relevance.'));
     $index = Index::load('acme_index');
     $this->assertNotNull($index, 'The index survives.');

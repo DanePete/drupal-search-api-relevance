@@ -6,30 +6,31 @@ namespace Drupal\search_api_relevance\EventSubscriber;
 
 use Drupal\search_api\Event\QueryPreExecuteEvent;
 use Drupal\search_api\Event\SearchApiEvents;
-use Drupal\search_api\Query\QueryInterface;
-use Drupal\search_api\SearchApiException;
 use Drupal\search_api_relevance\QueryOptions;
 use Drupal\search_api_relevance\Rules\RankingPlan;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
- * Finalizes a ranking plan once every filter is on the query.
+ * Applies a ranking plan's exclusions and backend range before the search.
  *
- * A pinned item must still respect what the visitor may see and what they
- * filtered by: access checks, language, exposed filters and active facets.
- * Facets add their conditions in this same event, so this subscriber runs
- * late and checks the pins with a filter-only copy of the finished query,
- * sent straight to the backend (no processors, no events, no static result
- * cache) so it cannot recurse or disturb facet results.
+ * Hidden items and the pins are excluded from the natural results here, and
+ * the range the backend must return is set, because both have to be on the
+ * query before the backend runs. Whether a pin may be shown at all is decided
+ * later, in PinsAndBoosts::postprocessSearchResults(): Search API runs the
+ * "search_api.query_pre_execute.TAG" listeners and the query alter hooks
+ * after this event, and a filter they add (a module restricting what a
+ * visitor may see, say) must bind the pins too. Excluding every pin from the
+ * natural results changes nothing there: a pin the final check rejects fails
+ * the query's own filters, so the backend would not have returned it either.
  */
 final class PinEligibilitySubscriber implements EventSubscriberInterface {
 
-  public function __construct(
-    #[Autowire(service: 'logger.channel.search_api_relevance')]
-    protected LoggerInterface $logger,
-  ) {}
+  /**
+   * The tag of the condition group that keeps pins out of natural results.
+   *
+   * The final pin check removes this group from its copy of the query.
+   */
+  public const PIN_EXCLUSION_TAG = 'search_api_relevance_pins';
 
   /**
    * {@inheritdoc}
@@ -40,7 +41,7 @@ final class PinEligibilitySubscriber implements EventSubscriberInterface {
   }
 
   /**
-   * Checks pins against the query's filters and sets the backend range.
+   * Excludes hidden items and pins and sets the backend range.
    */
   public function onQueryPreExecute(QueryPreExecuteEvent $event): void {
     $query = $event->getQuery();
@@ -50,9 +51,8 @@ final class PinEligibilitySubscriber implements EventSubscriberInterface {
     }
 
     $pins = array_values(array_map('strval', (array) ($plan['pins'] ?? [])));
-    $eligible = $pins === [] ? [] : $this->eligiblePins($query, $pins);
     // A pinned item is placed, not boosted.
-    $boosts = array_diff_key((array) ($plan['boosts'] ?? []), array_flip($eligible));
+    $boosts = array_diff_key((array) ($plan['boosts'] ?? []), array_flip($pins));
 
     $hidden = array_values(array_map('strval', (array) ($plan['hidden'] ?? [])));
     if ($hidden !== []) {
@@ -60,9 +60,12 @@ final class PinEligibilitySubscriber implements EventSubscriberInterface {
     }
 
     $plan['prepared'] = TRUE;
-    $plan['eligible'] = $eligible;
+    // Until the final check, every pin is assumed eligible; the layout is
+    // planned for them and redone when fewer pass.
+    $plan['eligible'] = $pins;
+    $plan['checked'] = FALSE;
     $plan['boosts'] = $boosts;
-    $plan['active'] = $eligible !== [] || $boosts !== [];
+    $plan['active'] = $pins !== [] || $boosts !== [];
     if (!$plan['active']) {
       $query->setOption(QueryOptions::PLAN, $plan);
       return;
@@ -70,88 +73,19 @@ final class PinEligibilitySubscriber implements EventSubscriberInterface {
 
     $offset = (int) ($query->getOption('offset') ?? 0);
     $limit = $query->getOption('limit');
-    $layout = RankingPlan::plan($offset, $limit === NULL ? NULL : (int) $limit, count($eligible), $boosts !== [], (int) ($plan['window'] ?? 50));
+    $layout = RankingPlan::plan($offset, $limit === NULL ? NULL : (int) $limit, count($pins), $boosts !== [], (int) ($plan['window'] ?? 50));
     $plan['layout'] = $layout;
     $plan['requested'] = ['offset' => $offset, 'limit' => $limit === NULL ? NULL : (int) $limit];
 
-    if ($eligible !== []) {
-      $query->addCondition('search_api_id', $eligible, 'NOT IN');
+    if ($pins !== []) {
+      $exclusion = $query->createConditionGroup('AND', [self::PIN_EXCLUSION_TAG]);
+      $exclusion->addCondition('search_api_id', $pins, 'NOT IN');
+      $query->addConditionGroup($exclusion);
     }
     $query->range($layout['fetch_offset'], $layout['fetch_limit']);
     // Remembered so post-processing can tell when the range was set again.
     $plan['applied'] = ['offset' => $layout['fetch_offset'], 'limit' => $layout['fetch_limit']];
     $query->setOption(QueryOptions::PLAN, $plan);
-  }
-
-  /**
-   * Returns the pins the query's filters let through, in pin order.
-   *
-   * @param \Drupal\search_api\Query\QueryInterface $query
-   *   The fully altered query.
-   * @param list<string> $pins
-   *   Pinned item IDs.
-   *
-   * @return list<string>
-   *   The eligible item IDs.
-   */
-  private function eligiblePins(QueryInterface $query, array $pins): array {
-    $check = clone $query;
-    $check->getResults()->setResultItems([]);
-    // Words the visitor excluded ("tv -samsung") stay in the check, so a pin
-    // never overrides an exclusion; the positive words go, since a pin is
-    // placed whether or not it matches them.
-    $negated = self::exclusions($query->getKeys());
-    $check->keys($negated === [] ? NULL : ['#conjunction' => 'AND'] + $negated);
-    $sorts = &$check->getSorts();
-    $sorts = [];
-    $check->addCondition('search_api_id', $pins, 'IN');
-    $check->range(0, count($pins));
-    $check->setOption(QueryOptions::INTERNAL, TRUE);
-    $check->setOption(QueryOptions::PLAN, NULL);
-    $check->setOption('search_api_facets', NULL);
-    $check->setOption('skip result count', TRUE);
-    try {
-      $query->getIndex()->getServerInstance()->search($check);
-    }
-    catch (SearchApiException $e) {
-      // Fail open: without the check the pins are dropped, the search works.
-      // Backend messages can echo the query, so only the class is logged.
-      $this->logger->warning('Pinned items were skipped because the eligibility check failed on index %index (@class).', [
-        '%index' => $query->getIndex()->id(),
-        '@class' => get_class($e),
-      ]);
-      return [];
-    }
-    $found = $check->getResults()->getResultItems();
-    return array_values(array_filter($pins, static fn (string $id): bool => isset($found[$id])));
-  }
-
-  /**
-   * Returns the groups the visitor excluded from the search.
-   *
-   * Only exclusions that are ANDed with everything else count: an exclusion
-   * inside an OR group does not rule an item out on its own.
-   *
-   * @param array<int|string, mixed>|string|null $keys
-   *   The query's keys.
-   *
-   * @return list<array<int|string, mixed>>
-   *   The negated groups.
-   */
-  private static function exclusions(array|string|null $keys): array {
-    if (!is_array($keys) || strtoupper((string) ($keys['#conjunction'] ?? 'AND')) === 'OR') {
-      return [];
-    }
-    $groups = [];
-    foreach ($keys as $key => $value) {
-      if (is_string($key) && str_starts_with($key, '#')) {
-        continue;
-      }
-      if (is_array($value) && !empty($value['#negation'])) {
-        $groups[] = $value;
-      }
-    }
-    return $groups;
   }
 
 }

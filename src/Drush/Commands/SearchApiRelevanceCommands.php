@@ -125,7 +125,9 @@ final class SearchApiRelevanceCommands extends DrushCommands {
   #[CLI\Usage(name: 'drush search-api-relevance:purge', description: 'Delete everything older than the retention period.')]
   #[CLI\Usage(name: 'drush search-api-relevance:purge --all --index=content', description: 'Delete every logged search of one index.')]
   public function purge(array $options = ['all' => FALSE, 'index' => NULL, 'containing' => NULL]): int {
-    $containing = $this->normalizer->normalizeText((string) ($options['containing'] ?? ''));
+    // Folded the way logged keys are (every dash a hyphen), or a name pasted
+    // with an en dash would miss the searches it should erase.
+    $containing = $this->normalizer->normalizeText($this->normalizer->foldForRedaction((string) ($options['containing'] ?? '')));
     if ($options['all'] || $containing !== '') {
       $index = $options['index'] ?: NULL;
       $deleted = $this->storage->deleteAll($index, $containing === '' ? NULL : $containing);

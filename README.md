@@ -228,8 +228,10 @@ synonym proposal, which then needs a replay and an approval like any other.
 Drafting on cron is off by default; when on, a query the model could not help
 with is not sent again for 14 days (only a hash is remembered), a suggestion
 that matches more than a quarter of the index is dropped as too broad, and
-cron sends at most 100 requests a day (all three are settings). The model's
-reasons are shown as its own, unchecked words, with links removed.
+cron sends at most 100 requests a day (all three are settings). A query
+waiting in cron's queue is dropped, not sent, once the log no longer holds
+it (erased, or past retention). The model's reasons are shown as its own,
+unchecked words, with links removed.
 
 ### Headless and custom front ends
 
@@ -269,8 +271,9 @@ address, user ID, session, cookie or User-Agent.
 
 Redaction folds the text first (Unicode NFKC where PHP's intl extension
 provides `Normalizer`, so full-width digits, at signs and hyphens become plain
-ones; invisible characters such as zero-width spaces
-and soft hyphens are dropped; every dash becomes a hyphen) and then runs
+ones; invisible characters such as zero-width spaces, soft hyphens,
+variation selectors and Hangul fillers are dropped; every dash becomes a
+hyphen) and then runs
 these default patterns on it (PCRE, applied in order), and once more on the
 text that is finally stored:
 
@@ -453,18 +456,21 @@ cache tags invalidator drops in-process copies when a set changes. A budget
 moment:
 
 1. `preprocess_query`: match rules against the typed query, record a plan.
-2. `search_api.query_pre_execute` at priority -100, after facets and other
-   modules added their filters: check the pins with a filter-only copy of
-   the finished query sent straight to the backend (no processors, no
-   events, no results cache, so nothing recurses or disturbs facets),
-   exclude the eligible pins and the hidden items from the natural results
-   and set the backend range.
-3. `postprocess_query`, before highlighting: put the pins on top, re-rank
-   the boost window, add the pins to the result count. Views' Search API
-   cache plugins run the pre-execute step early (to build their cache key)
-   and set the pager's range afterwards; when the range changed after
-   planning, this step plans again for the real range and fetches the right
-   natural slice with one more backend query.
+2. `search_api.query_pre_execute` at priority -100, after facets added
+   their filters: exclude the pins and the hidden items from the natural
+   results and set the backend range, planned as if every pin may show.
+3. `postprocess_query`, before highlighting: check the pins with a
+   filter-only copy of the finished query sent straight to the backend (no
+   processors, no events, no results cache, so nothing recurses or disturbs
+   facets). Only here does the query carry every filter: Search API runs the
+   `search_api.query_pre_execute.TAG` listeners and the query alter hooks
+   after step 2, and a filter they add binds the pins too. Then put the
+   eligible pins on top, re-rank the boost window and add the pins to the
+   result count. When fewer pins passed than were planned for, or the range
+   changed after planning (Views' Search API cache plugins run the
+   pre-execute step early to build their cache key and set the pager's
+   range afterwards), this step plans again and fetches the right natural
+   slice with one more backend query.
 
 `RankingPlan` computes the range: final position p is pin p while p is
 below the pin count P, otherwise natural result p - P. Boosts re-order only
@@ -532,7 +538,7 @@ real sites should do better:
 | Synonym expansion, warm cache | no database query |
 | Compiling 3,000 synonym sets | 0.11 s, once per cache miss |
 | Rule matching, 1,000 rules | 0.004 ms (index lookups, not a scan) |
-| A search with two pins | one extra filter-only backend query |
+| A search with two pins | one extra filter-only backend query (two when a filter leaves a pin out) |
 | Reports over 30 days (250,000 rows) | 0.2 to 0.4 s each |
 | Replay of 50 queries on 10,000 items | 3.8 s |
 | Purge | about 18,000 rows per second, 5 s per cron run |
@@ -603,7 +609,8 @@ the response. Out of the box it does not touch caching: search pages stay
 cacheable by Drupal's page cache and by Varnish or a CDN, and searches those
 caches answer are not counted. "Count every search" trades that away for
 exact counts. Expansion and rule matching are array lookups. Pins add one
-filter-only backend query when a rule with pins matches. See Performance.
+filter-only backend query when a rule with pins matches, and one more when
+the search's filters leave a pin out. See Performance.
 
 **Q: Does it work with Solr?**
 A: Yes, and it is tested against SolrCloud 9 with Search API Solr's

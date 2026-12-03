@@ -59,6 +59,13 @@ final class LogKeysPreparerTest extends UnitTestCase {
       'card with full-width digits and hyphens' => [$fw_card, '[card]'],
       'card with zero-width spaces' => ["4111\u{200B}1111\u{200B}1111\u{200B}1111", '[card]'],
       'card with soft hyphens' => ["4111\u{00AD}1111\u{00AD}1111\u{00AD}1111", '[card]'],
+      // Invisible characters outside the format category (Cf): the
+      // combining grapheme joiner and variation selectors are marks, the
+      // Hangul fillers letters, yet each renders as nothing.
+      'card with combining grapheme joiners' => ["4111\u{034F}1111\u{034F}1111\u{034F}1111", '[card]'],
+      'card with variation selectors' => ["4111\u{FE0F}1111\u{FE00}1111\u{FE0F}1111", '[card]'],
+      'phone with Hangul fillers' => ["612\u{3164}555\u{3164}0142", '[phone]'],
+      'email with a Mongolian free variation selector' => ["jane\u{180B}@example.com", '[email]'],
       'card with ideographic spaces' => ["4111\u{3000}1111\u{3000}1111\u{3000}1111", '[card]'],
       'card with en dashes' => ["4111\u{2013}1111\u{2013}1111\u{2013}1111", '[card]'],
       'phone with zero-width chunks' => ["612\u{200B}555\u{200B}0142", '[phone]'],
